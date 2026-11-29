@@ -263,7 +263,7 @@ a{color:#9cc4ff}
   var BOOT = JSON.parse(document.getElementById('boot').textContent);
   var app = document.getElementById('app');
   var PKG = null, EX_KEY = null, ST = { store: {}, outbox: [], device: '', lastExportAt: '' }, KEY = '', memOnly = false, flashKey = '';
-  var D = { events: [], incidents: [], kit: [], guests: [], co: [], coMap: {}, sessions: {}, v: 0 }, UI = null, dragging = false, deferred = false, SQM = null, BK = {}, KC = { v: -1, by: {} }, SQC = {}, DC = null;
+  var D = { events: [], incidents: [], kit: [], pay: [], mv: [], guests: [], co: [], coMap: {}, sessions: {}, v: 0 }, UI = null, dragging = false, deferred = false, SQM = null, BK = {}, KC = { v: -1, by: {} }, SQC = {}, DC = null;
   var COACH = false, WA = { sel: {}, squad: '', f: '', q: '' };
   var SY = { on: false, online: false, busy: false, base: '', key: null, es: [], day: '', retry: 0, rq: 0 };
   var COLL = (function () { try { return new Intl.Collator('ar'); } catch (e) { return { compare: function (a, b) { return a < b ? -1 : a > b ? 1 : 0; } }; } })();
@@ -379,11 +379,30 @@ a{color:#9cc4ff}
   function save() { if (!lsSet(KEY, JSON.stringify(ST))) memOnly = true; if (ST.device) lsSet('gw.device', ST.device); }
   var saveT = 0; function saveSoon() { if (saveT) return; saveT = setTimeout(function () { saveT = 0; save(); }, 300); }
   function derive() {
-    var ev = [], inc = [], kit = [], gu = [], se = {}, co = [], cm = {};
-    for (var k in ST.store) { var r = ST.store[k]; if (r.d) continue; var x = r.x; if (r.c === 'ev') ev.push(x); else if (r.c === 'inc') inc.push(x); else if (r.c === 'kit') kit.push(x); else if (r.c === 'gu') gu.push(x); else if (r.c === 'se') se[r.u] = x.label; else if (r.c === 'co') { co.push(x); cm[x.coach_id + ':' + x.squad_id + ':' + x.day] = x; } }
+    var ev = [], inc = [], kit = [], pay = [], mv = [], gu = [], se = {}, co = [], cm = {};
+    for (var k in ST.store) { var r = ST.store[k]; if (r.d) continue; var x = r.x; if (r.c === 'ev') ev.push(x); else if (r.c === 'inc') inc.push(x); else if (r.c === 'kit') kit.push(x); else if (r.c === 'pay') pay.push(x); else if (r.c === 'mv') mv.push(x); else if (r.c === 'gu') gu.push(x); else if (r.c === 'se') se[r.u] = x.label; else if (r.c === 'co') { co.push(x); cm[x.coach_id + ':' + x.squad_id + ':' + x.day] = x; } }
     var by = function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0); };
-    ev.sort(by); inc.sort(by); kit.sort(by); gu.sort(by);
-    D.co = co; D.coMap = cm; D.events = ev; D.incidents = inc; D.kit = kit; D.guests = gu; D.sessions = se; D.v++;
+    ev.sort(by); inc.sort(by); kit.sort(by); pay.sort(by); mv.sort(by); gu.sort(by);
+    D.co = co; D.coMap = cm; D.events = ev; D.incidents = inc; D.kit = kit; D.pay = pay; D.mv = mv; D.guests = gu; D.sessions = se; D.v++; overlay();
+  }
+  /* دفعات ونقل أفواج مسجَّلة على الهاتف بعد إنشاء الحزمة: تظهر فورًا فوق بيانات البرنامج وتنتقل إليه عند التصدير/المزامنة */
+  function overlay() {
+    if (!PKG || !PKG.members) return;
+    var cut = Date.parse(PKG.created_at || '') || 0, pay = {}, mv = {};
+    D.pay.forEach(function (p) { if (Date.parse(p.at) <= cut) return; (pay[p.enrollment_id] = pay[p.enrollment_id] || []).push(p); });
+    D.mv.forEach(function (x) { if (Date.parse(x.at) <= cut) return; mv[x.enrollment_id] = x; });
+    PKG.members.forEach(function (m) { m.enrollments.forEach(function (e) {
+      if (!e._b) e._b = { paid: e.paid, remaining: e.remaining, payments: e.payments || [], squad: e.squad_id };
+      var add = 0, list = e._b.payments, ps = pay[e.id];
+      if (ps) { list = list.slice(); ps.forEach(function (p) { add += p.amount_cents; list.push({ paid_at: p.at.slice(0, 10), amount: p.amount_cents, method: p.method_name || '', receipt_ref: p.note || '', pending: true, uid: p.uid }); }); }
+      e.paid = e._b.paid + add; e.remaining = e._b.remaining - add; e.payments = list;
+      e.squad_id = mv[e.id] ? mv[e.id].to_squad_id : e._b.squad;
+    }); });
+    recount();
+  }
+  function recount() {
+    SQC = {}; if (!PKG || !PKG.members) return;
+    PKG.members.forEach(function (m) { m.enrollments.forEach(function (e) { if (e.is_current && e.squad_id) { var o = SQC[e.squad_id] || (SQC[e.squad_id] = { in: 0, reserve: 0, wait: 0 }); o[st(e)]++; } }); });
   }
   function newUid(tag) { return san(ST.device || 'dev') + '-' + tag + '-' + Date.now().toString(36) + '-' + uid(); }
   /** يكتب سجلًا (أو يلغيه بعلامة حذف) ثم يدفعه للمزامنة */
@@ -487,7 +506,7 @@ a{color:#9cc4ff}
     load();
     PKG.members.forEach(function (m) { if (m.photo) { m.photoUrl = blobUrl(m.photo); m.photo = null; } });
     PKG.members.sort(function (a, b) { return COLL.compare(a.display_name, b.display_name); });
-    PKG.members.forEach(function (m) { m.enrollments.forEach(function (e) { if (e.is_current && e.squad_id) { var o = SQC[e.squad_id] || (SQC[e.squad_id] = { in: 0, reserve: 0, wait: 0 }); o[st(e)]++; } }); });
+    recount();
     var sq = (PKG.squads || []).filter(function (s) { return PKG.members.some(function (m) { return m.enrollments.some(function (e) { return e.is_current && e.squad_id === s.id; }); }); });
     view.squad = sq.length ? String(sq[0].id) : '';
     UI = null; if (PKG.members.length > 300) document.body.classList.add('big');
@@ -565,6 +584,35 @@ a{color:#9cc4ff}
     for (var k in extra) o[k] = extra[k]; put('kit', u, o);
   }
   function setItem(m, e, item, on) { kitEv(m, e, 'item', { item_id: item.id, item_name: item.name, received: on, size_id: kitView(e).size_id }); buzz(); }
+  function payEv(m, e, cents, mid, note) {
+    var u = newUid('p'), me = (PKG.methods || []).filter(function (x) { return x.id === mid; })[0];
+    put('pay', u, { uid: u, at: nowLocal(), person_id: m.person_id, enrollment_id: e.id, person_name: m.display_name, amount_cents: cents, method_id: mid || null, method_name: me ? me.name : '', note: note || '' }); buzz();
+  }
+  function payDialog(m, e, after) {
+    var amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'المبلغ بالدينار', style: 'direction:ltr;text-align:center;font-size:26px;font-weight:800' });
+    var mets = PKG.methods || [], mid = mets.length ? mets[0].id : null, note = h('input', { type: 'text', placeholder: 'ملاحظة (اختياري)', maxlength: '120' }), err = h('div', { class: 'warn', style: 'display:none' });
+    var chips = h('div', { class: 'chips', style: 'padding:6px 0' });
+    function paintM() { chips.innerHTML = ''; mets.forEach(function (x) { chips.appendChild(h('button', { class: 'chip' + (mid === x.id ? ' on' : ''), onclick: function () { mid = x.id; paintM(); } }, x.name)); }); }
+    paintM();
+    var rest = e.remaining > 0 ? h('button', { class: 'chip', onclick: function () { amt.value = String(Math.round(e.remaining / 100)); } }, 'المتبقي كاملًا: ' + money(e.remaining)) : null;
+    var ov = sheet(h('div', null, h('h2', null, 'تسجيل دفعة'), h('div', { class: 'mut', style: 'margin:2px 0 10px' }, m.display_name + (e.remaining > 0 ? ' · المتبقي ' + money(e.remaining) : '')),
+      amt, rest ? h('div', { class: 'chips', style: 'padding:8px 0 0' }, rest) : null, mets.length ? h('div', { class: 'mut', style: 'margin-top:8px' }, 'طريقة الدفع') : null, chips, note, err,
+      h('div', { class: 'acts', style: 'margin-top:12px' }, h('button', { class: 'btn ok', onclick: function () {
+        var t = String(amt.value || '').replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 1632); }).replace(/[\s,٬]/g, '').replace(/٫/g, '.'), n = Number(t);
+        if (!isFinite(n) || n <= 0 || n > 100000000) { err.textContent = 'اكتب مبلغًا صحيحًا.'; err.style.display = 'block'; return; }
+        payEv(m, e, Math.round(n * 100), mid, note.value.trim()); ov.remove(); toast('سُجّلت الدفعة — ستنتقل إلى البرنامج عند الاستيراد'); if (after) after();
+      } }, 'حفظ الدفعة'))), { modal: false }); setTimeout(function () { try { amt.focus(); } catch (x) { /* */ } }, 80);
+  }
+  function delPay(p, after) { var x = D.pay.filter(function (q) { return q.uid === p.uid; })[0]; if (!x) return; put('pay', x.uid, x, true); toastUndo('أُلغيت الدفعة', function () { put('pay', x.uid, x); render(); if (after) after(); }); if (after) after(); }
+  function moveDialog(m, e, after) {
+    var list = (PKG.squads || []).filter(function (s) { return s.branch_id === e.branch_id && s.id !== e.squad_id; });
+    var body = list.length ? h('div', null, list.map(function (s) { var o = SQC[s.id] || { in: 0 }; return h('button', { class: 'btn blk', style: 'margin:6px 0;justify-content:space-between', onclick: function () {
+      if (!confirm('نقل ' + m.display_name + ' من «' + sqName(e.squad_id) + '» إلى «' + s.name + '»؟')) return;
+      var u = newUid('m'); put('mv', u, { uid: u, at: nowLocal(), person_id: m.person_id, enrollment_id: e.id, person_name: m.display_name, from_squad_id: e.squad_id, from_name: sqName(e.squad_id), to_squad_id: s.id, to_name: s.name }); buzz();
+      ov.remove(); toast('نُقل إلى «' + s.name + '» — سيُطبَّق في البرنامج عند الاستيراد'); if (after) after();
+    } }, h('span', null, s.name), h('small', { class: 'mut' }, 'المقبولون ' + o.in + (s.capacity ? '/' + s.capacity : ''))); })) : h('div', { class: 'mut' }, 'لا يوجد فوج آخر في هذا الفرع.');
+    var ov = sheet(h('div', null, h('h2', null, 'نقل إلى فوج آخر'), h('div', { class: 'mut', style: 'margin:2px 0 10px' }, m.display_name + ' · الحالي: ' + (sqName(e.squad_id) || '—')), body));
+  }
   function setSize(m, e, sid) { kitEv(m, e, 'size', { size_id: sid, size_name: sid ? sizeName(sid) : '' }); buzz(); }
 
 
@@ -1025,7 +1073,7 @@ a{color:#9cc4ff}
       h('div', { class: 'grp' }, h('div', { class: 'kv' },
         h('span', null, 'الجهاز'), h('div', null, ST.device || '—'),
         h('span', null, 'بيانات المنخرطين'), h('div', null, dmy((PKG.created_at || '').slice(0, 10)) + ' · ' + PKG.members.length + ' منخرطًا'),
-        h('span', null, 'تسجيلات على الجهاز'), h('div', null, D.events.length + ' دخول/خروج · ' + D.co.length + ' حضور مدرب · ' + D.kit.length + ' بذلة · ' + D.guests.length + ' زائر'),
+        h('span', null, 'تسجيلات على الجهاز'), h('div', null, D.events.length + ' دخول/خروج · ' + D.co.length + ' حضور مدرب · ' + D.kit.length + ' بذلة · ' + D.pay.length + ' دفعة · ' + D.mv.length + ' نقل · ' + D.guests.length + ' زائر'),
         h('span', null, 'المزامنة'), h('div', null, SY.on ? (SY.online ? 'مباشرة ✓' : 'بلا اتصال حاليًا') + (ST.outbox.length ? ' · ' + ST.outbox.length + ' بانتظار الإرسال' : '') : 'غير مفعّلة'),
         h('span', null, 'لم تُصدَّر بعد'), h('div', null, String(pending())),
         h('span', null, 'آخر تصدير'), h('div', null, ST.lastExportAt ? dmy(ST.lastExportAt.slice(0, 10)) + ' ' + hm(ST.lastExportAt) : 'لم يُصدَّر'))),
@@ -1073,9 +1121,10 @@ a{color:#9cc4ff}
         h('span', null, 'القبول'), h('div', null, ADM[st(e)] + (sqCap(e.squad_id) ? ' (سعة الفوج ' + sqCap(e.squad_id) + ')' : '')), h('span', null, 'الحالة'), h('div', null, { active: 'نشط', suspended: 'موقوف', withdrawn: 'منسحب', archived: 'مؤرشف' }[e.status] || e.status),
         e.card_no ? h('span', null, 'رقم البطاقة') : null, e.card_no ? h('div', null, String(e.card_no)) : null,
         e.notes ? h('span', null, 'ملاحظات التسجيل') : null, e.notes ? h('div', null, e.notes) : null)),
+      !COACH && (PKG.squads || []).some(function (s) { return s.branch_id === e.branch_id && s.id !== e.squad_id; }) ? h('button', { class: 'btn blk', style: 'margin-top:10px', onclick: function () { moveDialog(m, e, function () { reopen('info'); }); } }, '⇄ نقل إلى فوج آخر') : null,
       others.length ? h('div', { class: 'mut', style: 'margin-top:10px;font-size:14px' }, 'مسجَّل أيضًا في: ' + others.map(function (x) { return x.branch + ' — ' + sqName(x.squad_id); }).join('، ')) : null,
       grp('حركة اليوم', ev.length ? h('div', null, ev.map(function (x) { return h('div', { class: 'evr' }, h('span', null, (x.kind === 'in' ? '✓ دخل ' : '⇦ خرج ') + hm(x.at)), h('button', { class: 'xb', 'aria-label': 'إلغاء هذا التسجيل', onclick: function () { cancelEv(x); reopen(); } }, ic('x'))); })) : h('div', { class: 'mut' }, 'لا حركة اليوم.')));
-    var pays = e.payments.length ? h('table', null, h('tr', null, h('th', null, 'التاريخ'), h('th', null, 'المبلغ'), h('th', null, 'الطريقة / الوصل')), e.payments.map(function (p) { return h('tr', { style: p.voided ? 'opacity:.5;text-decoration:line-through' : '' }, h('td', null, dmy(p.paid_at)), h('td', null, h('bdi', { style: 'direction:ltr' }, moneyNum(p.amount) + ' ' + (PKG.currency || 'دج'))), h('td', null, (p.method || '') + (p.receipt_ref ? ' · ' + p.receipt_ref : ''))); })) : h('div', { class: 'mut' }, 'لا توجد دفعات مسجّلة.');
+    var pays = e.payments.length ? h('table', null, h('tr', null, h('th', null, 'التاريخ'), h('th', null, 'المبلغ'), h('th', null, 'الطريقة / الوصل')), e.payments.map(function (p) { return h('tr', { style: p.voided ? 'opacity:.5;text-decoration:line-through' : '' }, h('td', null, dmy(p.paid_at)), h('td', null, h('bdi', { style: 'direction:ltr' }, moneyNum(p.amount) + ' ' + (PKG.currency || 'دج'))), h('td', null, p.pending ? h('span', { class: 'sub part' }, '⏳ بانتظار الاستيراد') : null, ' ' + (p.method || '') + (p.receipt_ref ? ' · ' + p.receipt_ref : ''), p.pending ? h('button', { class: 'xb', 'aria-label': 'إلغاء الدفعة', onclick: function () { delPay(p, function () { reopen('sub'); }); } }, ic('x')) : null)); })) : h('div', { class: 'mut' }, 'لا توجد دفعات مسجّلة.');
     panes.sub = h('div', null,
       h('div', { class: 'grp' }, h('div', { class: 'tiles' },
         h('div', { class: 'tile' }, h('small', null, 'المبلغ الكلي'), mEl(e.fee)),
@@ -1084,6 +1133,7 @@ a{color:#9cc4ff}
         h('div', { class: 'bar' + (e.remaining <= 0 && e.fee > 0 ? ' full' : ''), style: 'margin-top:12px' }, h('i', { style: 'width:' + pct + '%' })),
         h('div', { class: 'mut', style: 'font-size:14px' }, e.fee <= 0 ? 'لا مبلغ محدد لهذا الاشتراك.' : e.remaining <= 0 ? 'مسدَّد بالكامل ✓' : 'سُدِّد ' + pct + '% من الاشتراك'),
         e.finance_notes ? h('div', { class: 'mut', style: 'margin-top:8px' }, 'ملاحظات مالية: ' + e.finance_notes) : null),
+      h('div', { class: 'acts', style: 'margin:12px 0 0' }, h('button', { class: 'btn ok blk', onclick: function () { payDialog(m, e, function () { reopen('sub'); }); } }, '＋ تسجيل دفعة جديدة')),
       grp('الدفعات', pays));
     var kv = kitView(e), kitems = branchKit(e), sizes = PKG.kit_sizes || [];
     panes.kit = h('div', null,
@@ -1179,14 +1229,14 @@ a{color:#9cc4ff}
 
   /* ---------- تصدير الحضور (.gwatt مشفّر بمفتاح البرنامج) ---------- */
   function exportAtt() {
-    if (!D.events.length && !D.kit.length && !D.guests.length && !D.co.length) { toast('لا توجد تسجيلات للتصدير'); return; }
+    if (!D.events.length && !D.kit.length && !D.pay.length && !D.mv.length && !D.guests.length && !D.co.length) { toast('لا توجد تسجيلات للتصدير'); return; }
     if (!(window.crypto && crypto.subtle)) { toast('هذا المتصفح لا يدعم التصدير المشفّر'); return; }
-    var doc = { format: 'gwatt', version: 1, device: ST.device, exported_at: nowLocal(), package_created_at: PKG.created_at, events: D.events, kit_events: D.kit, coach_sessions: D.co, guests: D.guests.map(function (g) { return { uid: g.uid, at: g.at, out_at: g.out_at, name: g.name, phone: g.phone, note: g.note, squad_id: g.squad_id, squad_name: g.squad_name }; }), sessions: D.sessions };
-    var iv = crypto.getRandomValues(new Uint8Array(12)), nE = D.events.length, nK = D.kit.length;
+    var doc = { format: 'gwatt', version: 1, device: ST.device, exported_at: nowLocal(), package_created_at: PKG.created_at, events: D.events, kit_events: D.kit, payments: D.pay, moves: D.mv, coach_sessions: D.co, guests: D.guests.map(function (g) { return { uid: g.uid, at: g.at, out_at: g.out_at, name: g.name, phone: g.phone, note: g.note, squad_id: g.squad_id, squad_name: g.squad_name }; }), sessions: D.sessions };
+    var iv = crypto.getRandomValues(new Uint8Array(12)), nE = D.events.length, nK = D.kit.length, nP = D.pay.length, nM = D.mv.length;
     crypto.subtle.importKey('raw', hex(EX_KEY), 'AES-GCM', false, ['encrypt']).then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(doc))); }).then(function (ct) {
       var head = new TextEncoder().encode('GWA1'), out = new Uint8Array(4 + 12 + ct.byteLength); out.set(head, 0); out.set(iv, 4); out.set(new Uint8Array(ct), 16);
       var name = 'GoldenWolf-' + todayStr() + '-' + nowLocal().slice(11, 16).replace(':', '') + '.gwatt';
-      function done() { for (var k in ST.store) ST.store[k].ex = ST.store[k].r; ST.lastExportAt = nowLocal(); save(); render(); toast('تم إنشاء الملف: ' + nE + ' حضور، ' + nK + ' بذلة'); }
+      function done() { for (var k in ST.store) ST.store[k].ex = ST.store[k].r; ST.lastExportAt = nowLocal(); save(); render(); toast('تم إنشاء الملف: ' + nE + ' حضور، ' + nK + ' بذلة' + (nP ? '، ' + nP + ' دفعة' : '') + (nM ? '، ' + nM + ' نقل' : '')); }
       function download() { var blob = new Blob([out], { type: 'application/octet-stream' }), a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 500); done(); }
       var file = null; try { file = new File([out], name, { type: 'application/octet-stream' }); } catch (e) { /* */ }
       if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
