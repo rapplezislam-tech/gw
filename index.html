@@ -561,6 +561,7 @@ a{color:#9cc4ff}
   function lastEvToday(m, e) { var d = todayStr(), k = m.person_id + ':' + (e.squad_id || 0), last = null; D.events.forEach(function (x) { if (x.at.slice(0, 10) === d && x.person_id + ':' + (x.squad_id || 0) === k) last = x; }); return last; }
 
   /* ---------- البذلة (فوق بيانات البرنامج، وتُصدَّر مع الحضور) ---------- */
+  function bi(n) { return /كرة|قدم|foot/i.test(n || '') ? '⚽ ' + n : /سباح|swim|natation/i.test(n || '') ? '🏊 ' + n : (n || ''); }
   function branchKit(e) { return BK[e.branch_id] || (BK[e.branch_id] = (PKG.kit_items || []).filter(function (x) { return x.branch_id === e.branch_id; })); }
   function kitIdx() {
     if (KC.v === D.v) return KC.by; var by = {}, cut = Date.parse(PKG.created_at || '') || 0;
@@ -635,7 +636,7 @@ a{color:#9cc4ff}
       var ph = m.photoUrl ? h('img', { class: 'ph2', src: m.photoUrl, alt: '' }) : h('div', { class: 'ph2' }, initials(m.display_name) || '👤');
       var rest = items.filter(function (it) { return !cap || it.id !== cap.id; });
       var el = h('div', null,
-        h('div', { class: 'kh' }, ph, h('div', { class: 'nm' }, h('h2', null, m.display_name), h('div', { class: 'mut', style: 'margin-top:2px' }, [e.branch, sqName(e.squad_id), age(m.birth_date)].filter(Boolean).join(' · ')), h('div', null, capBadge(e), kitChip(e)))),
+        h('div', { class: 'kh' }, ph, h('div', { class: 'nm' }, h('h2', null, m.display_name), h('div', { class: 'mut', style: 'margin-top:2px' }, [bi(e.branch), sqName(e.squad_id), age(m.birth_date)].filter(Boolean).join(' · ')), h('div', null, capBadge(e), kitChip(e)))),
         cap ? h('button', { class: 'capbtn' + (capOn ? ' on' : ''), onclick: function () { setItem(m, e, cap, !capOn); after(); } }, h('span', { class: 'ci' }, capOn ? '✅' : '🏊'),
           h('span', null, capOn ? 'استلم ' + cap.name : 'تسليم ' + cap.name, h('small', null, capOn ? (kv.items[cap.id] && kv.items[cap.id].at ? 'بتاريخ ' + dmy(kv.items[cap.id].at) + ' — اضغط للتراجع' : 'اضغط للتراجع') : 'اضغط عند تسليمه القبعة'))) : null,
         debtBox(m, e),
@@ -872,7 +873,7 @@ a{color:#9cc4ff}
         .then(function (aes) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.i) }, aes, unb64(o.c)); });
     }).then(function (pt) {
       var p2 = JSON.parse(new TextDecoder().decode(pt)), c = function (k, n) { return String(p2[k] == null ? '' : p2[k]).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n); };
-      var o2 = { name: c('n', 120), birth: c('b', 30), branch: c('r', 80), guardian: c('g', 120), phone: c('p', 30), note: c('t', 600), extra: c('x', 120), at: c('a', 30) };
+      var o2 = { name: c('n', 120), birth: c('b', 30), branch: c('r', 80), squad: c('s', 80), guardian: c('g', 120), phone: c('p', 30), note: c('t', 600), extra: c('x', 120), at: c('a', 30) };
       return o2.name.length >= 2 && o2.phone.replace(/\D/g, '').length >= 8 ? o2 : null;
     });
   }
@@ -904,7 +905,7 @@ a{color:#9cc4ff}
     var TAG = { new: 'جديد', called: 'تم الاتصال', ok: 'مقبول', no: 'مرفوض', imp: 'أُضيف للبرنامج' };
     list.forEach(function (it) {
       var s = regSt(it.id), ag = regAge(it.birth), tel = digits(it.phone).replace(/[^\d+]/g, '');
-      var kv = [['الفرع', it.branch], ['الميلاد', it.birth ? (/^\d{4}/.test(it.birth) ? dmy(it.birth) : it.birth) + (ag ? ' (' + ag + ')' : '') : ''], ['الولي', it.guardian], [PKG.reg.extra_label || 'إضافي', it.extra], ['ملاحظة', it.note]].filter(function (x) { return x[1]; });
+      var kv = [['الفرع', bi(it.branch)], ['الفوج', it.squad], ['الميلاد', it.birth ? (/^\d{4}/.test(it.birth) ? dmy(it.birth) : it.birth) + (ag ? ' (' + ag + ')' : '') : ''], ['الولي', it.guardian], [PKG.reg.extra_label || 'إضافي', it.extra], ['ملاحظة', it.note]].filter(function (x) { return x[1]; });
       frag.appendChild(h('div', { class: 'rg' + (s === 'new' ? ' new' : '') },
         h('div', { class: 'r1' }, h('b', null, it.name), h('span', { class: 'tag ' + (s === 'new' ? '' : s) }, TAG[s] || s)),
         h('div', { class: 'kv2' }, kv.map(function (x) { return h('div', null, x[0] + ': ', h('span', null, x[1])); }), h('div', null, 'وصل: ', h('span', null, it.at ? dmy(it.at.slice(0, 10)) + ' ' + it.at.slice(11, 16) : ''))),
@@ -1114,7 +1115,7 @@ a{color:#9cc4ff}
         h('span', null, 'مكان الميلاد'), h('div', null, m.birth_place || '—'), h('span', null, 'الإقامة'), h('div', null, m.residence || '—'),
         m.notes ? h('span', null, 'ملاحظات') : null, m.notes ? h('div', null, m.notes) : null)),
       grp('التسجيل', h('div', { class: 'kv' },
-        h('span', null, 'الفرع'), h('div', null, e.branch), h('span', null, 'الفوج'), h('div', null, sqName(e.squad_id) || '—'),
+        h('span', null, 'الفرع'), h('div', null, bi(e.branch)), h('span', null, 'الفوج'), h('div', null, sqName(e.squad_id) || '—'),
         e.venue ? h('span', null, 'الملعب / المسبح') : null, e.venue ? h('div', null, e.venue) : null,
         h('span', null, 'الموسم'), h('div', null, e.season || '—'),
         h('span', null, 'تاريخ التسجيل'), h('div', null, dmy(m.registered_at) || '—'), h('span', null, 'بداية الاشتراك'), h('div', null, dmy(e.start_date) || '—'),
@@ -1147,7 +1148,7 @@ a{color:#9cc4ff}
     var tabsEl = h('div', { class: 'tabs2' }, (COACH ? [['info', 'المعلومات'], ['kit', 'البذلة']] : [['info', 'المعلومات'], ['sub', 'الاشتراك'], ['kit', 'البذلة']]).map(function (t) { return h('button', { class: view.tab === t[0] ? 'on' : '', onclick: function () { reopen(t[0]); } }, t[1]); }));
     ov = sheet(h('div', null,
       h('div', { class: 'hero' }, m.photoUrl ? h('img', { class: 'big', src: m.photoUrl, alt: '' }) : h('div', { class: 'big noimg' }, initials(m.display_name) || '👤'),
-        h('div', { class: 'nm' }, h('h2', null, m.display_name), h('div', { class: 'mut', style: 'margin:4px 0 6px' }, e.branch + ' — ' + sqName(e.squad_id)), h('div', null, subChip(e), capBadge(e), kitChip(e)),
+        h('div', { class: 'nm' }, h('h2', null, m.display_name), h('div', { class: 'mut', style: 'margin:4px 0 6px' }, bi(e.branch) + ' — ' + sqName(e.squad_id)), h('div', null, subChip(e), capBadge(e), kitChip(e)),
           day ? h('div', { class: 'st ' + (day.last === 'in' ? 'in' : 'out'), style: 'display:inline-block;margin-top:8px' }, day.last === 'in' ? 'بالداخل منذ ' + hm(day.first_in) : 'غادر ' + hm(day.last_out)) : h('div', { class: 'st', style: 'display:inline-block;margin-top:8px' }, 'لم يدخل اليوم'))),
       st(e) !== 'in' ? h('div', { class: 'warn', style: 'margin:8px 0' }, 'حالة القبول: ' + ADM[st(e)] + ' — لا يُسجَّل له دخول من الهاتف.') : h('div', { class: 'acts' }, h('button', { class: 'btn ok', onclick: function () { if (mark(m, e, 'in')) ov.remove(); } }, ic('in'), 'دخل'), h('button', { class: 'btn out', onclick: function () { if (mark(m, e, 'out')) ov.remove(); } }, ic('out'), 'خرج')),
       debtBanner(m, e),
