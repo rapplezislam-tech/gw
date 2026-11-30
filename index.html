@@ -873,7 +873,7 @@ a{color:#9cc4ff}
         .then(function (aes) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.i) }, aes, unb64(o.c)); });
     }).then(function (pt) {
       var p2 = JSON.parse(new TextDecoder().decode(pt)), c = function (k, n) { return String(p2[k] == null ? '' : p2[k]).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n); };
-      var o2 = { name: c('n', 120), birth: c('b', 30), branch: c('r', 80), squad: c('s', 80), guardian: c('g', 120), phone: c('p', 30), note: c('t', 600), extra: c('x', 120), at: c('a', 30) };
+      var o2 = { name: c('n', 120), birth: c('b', 30), branch: c('r', 80), squad: c('s', 80), guardian: c('g', 120), phone: c('p', 30), note: c('t', 600), extra: c('x', 120), at: c('a', 30), photo: /^[A-Za-z0-9+\/=]{20,60000}$/.test(String(p2.ph || '')) ? ['data', ':image/jpeg;base64,'].join('') + p2.ph : '' };
       return o2.name.length >= 2 && o2.phone.replace(/\D/g, '').length >= 8 ? o2 : null;
     });
   }
@@ -907,7 +907,7 @@ a{color:#9cc4ff}
       var s = regSt(it.id), ag = regAge(it.birth), tel = digits(it.phone).replace(/[^\d+]/g, '');
       var kv = [['الفرع', bi(it.branch)], ['الفوج', it.squad], ['الميلاد', it.birth ? (/^\d{4}/.test(it.birth) ? dmy(it.birth) : it.birth) + (ag ? ' (' + ag + ')' : '') : ''], ['الولي', it.guardian], [PKG.reg.extra_label || 'إضافي', it.extra], ['ملاحظة', it.note]].filter(function (x) { return x[1]; });
       frag.appendChild(h('div', { class: 'rg' + (s === 'new' ? ' new' : '') },
-        h('div', { class: 'r1' }, h('b', null, it.name), h('span', { class: 'tag ' + (s === 'new' ? '' : s) }, TAG[s] || s)),
+        h('div', { class: 'r1' }, it.photo ? h('img', { src: it.photo, alt: '', style: 'width:52px;height:52px;border-radius:14px;object-fit:cover;flex:none', onclick: function () { sheet(h('div', { style: 'text-align:center' }, h('h2', null, it.name), h('img', { src: it.photo, style: 'max-width:100%;border-radius:18px' }))); } }) : null, h('b', { style: 'flex:1' }, it.name), h('span', { class: 'tag ' + (s === 'new' ? '' : s) }, TAG[s] || s)),
         h('div', { class: 'kv2' }, kv.map(function (x) { return h('div', null, x[0] + ': ', h('span', null, x[1])); }), h('div', null, 'وصل: ', h('span', null, it.at ? dmy(it.at.slice(0, 10)) + ' ' + it.at.slice(11, 16) : ''))),
         h('div', { class: 'ra' },
           h('a', { class: 'btn ok', href: 'tel:' + tel, style: 'text-align:center;text-decoration:none', onclick: function () { if (s === 'new') setTimeout(function () { regMark(it, 'called'); }, 400); } }, '📞 اتصال ' + it.phone),
