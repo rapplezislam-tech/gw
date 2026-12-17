@@ -68,7 +68,7 @@ input.search:focus{border-color:var(--gold2)}
 .gsec h3{margin:6px 4px 8px;font-size:14px;color:var(--gold)}
 .sy{flex:0 0 auto;font-size:12px;border-radius:999px;padding:4px 10px;background:var(--surface);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
 .sy.ok{color:var(--ok);border-color:#1f6a45}.sy.wait{color:var(--warn);border-color:#6b5320}.sy.off{color:var(--bad);border-color:#6b2c2c}
-.big .swrap{content-visibility:auto;contain-intrinsic-size:auto 108px}
+.bigset .swrap{content-visibility:auto;contain-intrinsic-size:auto 108px}
 .guest{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px dashed var(--gold2);border-radius:var(--r);padding:11px 13px;margin-bottom:8px}
 .guest .ga{width:46px;height:46px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--gold);flex:0 0 auto}
 .warn{margin:10px 12px 0;background:#2d2210;color:#ffd48a;border:1px solid #5b4416;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.7}
@@ -509,7 +509,7 @@ a{color:#9cc4ff}
     recount();
     var sq = (PKG.squads || []).filter(function (s) { return PKG.members.some(function (m) { return m.enrollments.some(function (e) { return e.is_current && e.squad_id === s.id; }); }); });
     view.squad = sq.length ? String(sq[0].id) : '';
-    UI = null; if (PKG.members.length > 300) document.body.classList.add('big');
+    UI = null; if (PKG.members.length > 300) document.body.classList.add('bigset');
     if (!ST.device) askText('اسم هذا الجهاز', 'تابلت', 'حفظ', function (v) { ST.device = v.slice(0, 40); save(); render(); }, true);
     render();
     syncStart(); regFetch(true); setInterval(function () { if (!document.hidden) regFetch(false); }, 45000); document.addEventListener('visibilitychange', function () { if (!document.hidden) regFetch(false); });
